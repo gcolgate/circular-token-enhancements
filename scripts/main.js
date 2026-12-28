@@ -18,7 +18,10 @@ const defaults = {
   externalBars: true,
   barGap: 10,
   swapBars: false,
-  suppressHoverDistance: true
+  suppressHoverDistance: true,
+  foregroundNameplates: true,
+  foregroundBars: true,
+  foregroundDistance: true
 };
 
 const settings = [
@@ -33,12 +36,16 @@ const settings = [
   ["externalBars", "Move resource bars outside tokens", "Move the existing native bars above and below the token, preserving all segments, values and visibility.", Boolean],
   ["barGap", "Resource bar spacing", "Gap between the token bounding box and each resource bar, in canvas pixels.", Number, { min: 0, max: 60, step: 1 }],
   ["swapBars", "Swap upper and lower resource bars", "By default Bar 1 is above, Bar 2 is below. Enable to reverse this.", Boolean],
-  ["suppressHoverDistance", "Hide Hover Distance background", "Suppress only Hover Distance's rectangular HDHighlight graphics. The distance and range tooltip remains visible.", Boolean]
+  ["suppressHoverDistance", "Hide Hover Distance background", "Suppress only Hover Distance's rectangular HDHighlight graphics. The distance and range tooltip remains visible.", Boolean],
+  ["foregroundNameplates", "Render nameplates above all tokens", "Move native token names to a shared foreground layer while respecting Foundry visibility rules.", Boolean],
+  ["foregroundBars", "Render resource bars above all tokens", "Keep native resource bars visible over neighboring token artwork. Independent of moving the bars outside tokens.", Boolean],
+  ["foregroundDistance", "Render distance tooltips above all tokens", "Move the optional Hover Distance distance/range text to the shared foreground layer.", Boolean]
 ];
 
 let cfg = { ...defaults };
 let ticker = null;
 let sceneLayer = null;
+let foreground = null;
 const states = new Map();
 const warned = new WeakSet();
 
@@ -81,7 +88,7 @@ function registerSettings() {
 function stateFor(t) {
   let s = states.get(t);
   if (!s) {
-    s = { graphic: null, signature: null, suppressed: new Map(), bars: new Map() };
+    s = { token: t, graphic: null, signature: null, suppressed: new Map(), bars: new Map(), group: null, moved: new Map() };
     states.set(t, s);
   }
   return s;
@@ -126,6 +133,7 @@ function restoreState(s) {
   dropGraphic(s);
   restoreUnusedSuppression(s);
   restoreUnusedBars(s);
+  restoreForeground(s);
 }
 
 function highlightColor(t, selected) {
@@ -239,6 +247,129 @@ function updateBars(t, s) {
   restoreUnusedBars(s, keep);
 }
 
+// Shared overlay: a sibling of the placeables container, not a child of
+// an individual token. Only native information graphics are reparented.
+const foregroundFields = [
+  ["nameplate", "foregroundNameplates"],
+  ["bars", "foregroundBars"],
+  ["distanceTooltip", "foregroundDistance"]
+];
+
+function ensureForeground() {
+  if (!foreground || foreground.destroyed) {
+    foreground = new PIXI.Container();
+    foreground.name = "CircularTokenEnhancements.Foreground";
+    foreground.zIndex = 1000000;
+    foreground.sortableChildren = true;
+    foreground.eventMode = "none";
+    foreground.interactiveChildren = false;
+    sceneLayer.addChild(foreground);
+  }
+  return foreground;
+}
+
+function restoreForeground(s, keep = new Set()) {
+  const t = s.token;
+  const group = s.group;
+  // Restore native child order where practical. Never reattach stale graphics
+  // that a token redraw has already replaced with a different object.
+  const entries = [...s.moved].sort((a, b) => a[1].index - b[1].index);
+  for (const [obj, record] of entries) {
+    if (!obj.destroyed && keep.has(obj) && obj.parent === group) continue;
+    if (!obj.destroyed && obj.parent === group) {
+      if (!t.destroyed && t[record.field] === obj && t.children) {
+        t.addChildAt(obj, Math.min(record.index, t.children.length));
+      } else {
+        // Ownership was transferred to our layer; the old token/object is gone.
+        group.removeChild(obj);
+        obj.destroy({ children: true });
+      }
+    }
+    s.moved.delete(obj);
+  }
+  if (!s.moved.size && group) {
+    if (!group.destroyed) {
+      group.parent?.removeChild(group);
+      group.destroy({ children: false });
+    }
+    s.group = null;
+  }
+}
+
+function updateForeground(t, s) {
+  const desired = new Map();
+  for (const [field, option] of foregroundFields) {
+    const obj = t[field];
+    if (cfg[option] && obj && !obj.destroyed &&
+        (obj.parent === t || obj.parent === s.group)) {
+      desired.set(obj, field);
+    }
+  }
+  restoreForeground(s, new Set(desired.keys()));
+  if (!desired.size) return;
+
+  const overlay = ensureForeground();
+  let group = s.group;
+  if (!group || group.destroyed) {
+    group = new PIXI.Container();
+    group.name = "CTE.TokenInfo";
+    group.eventMode = "none";
+    group.interactiveChildren = false;
+    overlay.addChild(group);
+    s.group = group;
+  }
+
+  // Snapshot indices before removing any child, so multiple moves do not
+  // artificially shift the stored order. Refreshes can replace these objects.
+  const pending = [];
+  for (const [obj, field] of desired) {
+    if (obj.parent === t) {
+      pending.push([obj, { field, index: t.getChildIndex(obj) }]);
+    }
+  }
+  for (const [obj, record] of pending) {
+    group.addChild(obj);
+    s.moved.set(obj, record);
+  }
+
+  // A group contains the same objects with their original local transforms.
+  // Preserve their own visible/renderable flags, native permission decisions
+  // and the visibility/alpha of the token itself; never expose a hidden token
+  // to a non-GM even if some module has set its display container visible.
+  group.visible = Boolean(t.visible && t.renderable && t.worldVisible !== false &&
+    t.isVisible !== false && (game.user?.isGM || !t.document?.hidden));
+  if (!group.visible) return;
+
+  // Sync transforms in shared canvas coordinates, including camera zoom/pan,
+  // token movement, scale, rotation and transformed parent containers.
+  const origin = new PIXI.Point(0, 0);
+  t.toGlobal(origin);
+  overlay.toGlobal(origin);
+  const matrix = overlay.worldTransform.clone().invert().append(t.worldTransform);
+  group.transform.setFromMatrix(matrix);
+
+  // Replicate inherited alpha without multiplying the common layer twice.
+  const tokenAlpha = numberOr(t.worldAlpha, numberOr(t.alpha, 1));
+  const parentAlpha = numberOr(overlay.worldAlpha, 1);
+  group.alpha = parentAlpha > 0 ? clamp(tokenAlpha / parentAlpha, 0, 1) : 0;
+  // When two information overlays overlap, prioritize the token being hovered.
+  group.zIndex = t.hover ? 2 : t.controlled ? 1 : 0;
+}
+
+function finishForeground() {
+  if (!foreground || foreground.destroyed) return;
+  if (!foreground.children.length) {
+    foreground.parent?.removeChild(foreground);
+    foreground.destroy({ children: false });
+    foreground = null;
+    return;
+  }
+  if (foreground.parent === sceneLayer &&
+      sceneLayer.children[sceneLayer.children.length - 1] !== foreground) {
+    sceneLayer.setChildIndex(foreground, sceneLayer.children.length - 1);
+  }
+}
+
 function updateToken(t) {
   if (!t || t.destroyed) return;
   const s = stateFor(t);
@@ -255,6 +386,7 @@ function updateToken(t) {
   restoreUnusedSuppression(s, keep);
   updateCircle(t, s);
   updateBars(t, s);
+  updateForeground(t, s);
 }
 
 function tick() {
@@ -283,6 +415,7 @@ function tick() {
       }
     }
   }
+  finishForeground();
 }
 
 function stop() {
@@ -290,6 +423,11 @@ function stop() {
   ticker = null;
   for (const s of states.values()) restoreState(s);
   states.clear();
+  if (foreground && !foreground.destroyed) {
+    foreground.parent?.removeChild(foreground);
+    foreground.destroy({ children: true });
+  }
+  foreground = null;
   sceneLayer = null;
 }
 
