@@ -1,0 +1,45 @@
+{
+  "id": "circular-token-enhancements",
+  "title": "Circular Token Enhancements",
+  "description": "Black-backed circular hover and selection highlights, external centered resource bars, and optional Hover Distance background suppression.",
+  "version": "1.0.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "Iris",
+      "url": "https://github.com/gcolgate"
+    }
+  ],
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "relationships": {
+    "systems": [
+      {
+        "id": "daggerheart",
+        "type": "system",
+        "compatibility": {
+          "minimum": "2.13.2",
+          "verified": "2.13.2"
+        }
+      }
+    ],
+    "recommends": [
+      {
+        "id": "hover-distance",
+        "type": "module",
+        "compatibility": {}
+      }
+    ]
+  },
+  "url": "https://github.com/gcolgate/circular-token-enhancements",
+  "manifest": "https://github.com/gcolgate/circular-token-enhancements/releases/latest/download/module.json",
+  "download": "https://github.com/gcolgate/circular-token-enhancements/releases/download/1.0.0/circular-token-enhancements.zip",
+  "readme": "https://github.com/gcolgate/circular-token-enhancements/blob/main/README.md",
+  "bugs": "https://github.com/gcolgate/circular-token-enhancements/issues",
+  "license": "https://github.com/gcolgate/circular-token-enhancements/blob/main/LICENSE",
+  "changelog": "https://github.com/gcolgate/circular-token-enhancements/releases"
+}
