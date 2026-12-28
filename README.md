@@ -24,6 +24,12 @@ https://github.com/gcolgate/circular-token-enhancements/releases/latest/download
 
 If you are upgrading from 1.0.0, replace the existing folder. The module ID is unchanged, so saved world settings are retained.
 
+## What's new in 1.1.1
+
+- Token nameplates draw in front of resource bars on the foreground layer, matching native Foundry order.
+
+See the [1.1.1 release notes](https://github.com/gcolgate/circular-token-enhancements/releases/tag/1.1.1).
+
 ## What's new in 1.1.0
 
 - Nameplates, resource bars, and optional Hover Distance tooltips can render on a shared foreground layer above all token artwork.
@@ -49,7 +55,7 @@ Configure options in **Configure Settings → Module Settings → Circular Token
 
 Selection uses Foundry's controlled color. Hover uses disposition color unless a valid custom hex color is set. Selection takes precedence over hover.
 
-The foreground layer keeps native nameplates, bars, and tooltips in their original local positions. It respects Foundry visibility and hidden-token rules. The module does not write token documents, actor data, or prototype overrides. Disabling it or reloading the browser restores the original visuals.
+The foreground layer keeps native nameplates, bars, and tooltips in their original local positions. Nameplates draw in front of the resource bars. It respects Foundry visibility and hidden-token rules. The module does not write token documents, actor data, or prototype overrides. Disabling it or reloading the browser restores the original visuals.
 
 ## Defaults
 

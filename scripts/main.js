@@ -249,9 +249,10 @@ function updateBars(t, s) {
 
 // Shared overlay: a sibling of the placeables container, not a child of
 // an individual token. Only native information graphics are reparented.
+// Draw order matches native Foundry: bars, then nameplate, then distance text.
 const foregroundFields = [
-  ["nameplate", "foregroundNameplates"],
   ["bars", "foregroundBars"],
+  ["nameplate", "foregroundNameplates"],
   ["distanceTooltip", "foregroundDistance"]
 ];
 
@@ -330,6 +331,16 @@ function updateForeground(t, s) {
   for (const [obj, record] of pending) {
     group.addChild(obj);
     s.moved.set(obj, record);
+  }
+
+  // Re-apply every tick so a later-added bar cannot cover the nameplate.
+  let overlayIndex = 0;
+  for (const [field] of foregroundFields) {
+    const obj = t[field];
+    if (obj && !obj.destroyed && obj.parent === group) {
+      group.setChildIndex(obj, Math.min(overlayIndex, group.children.length - 1));
+      overlayIndex++;
+    }
   }
 
   // A group contains the same objects with their original local transforms.
